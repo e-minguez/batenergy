@@ -12,6 +12,9 @@ Battery drain monitor for suspend/resume. Tracks how much battery was consumed d
 - **inotify-based notification** — uses systemd path units with kernel inotify, no polling or cron
 - **Installation script** — `setup.sh` with `install`/`uninstall`/`status` commands
 - **Improved output** — includes full duration breakdown, energy difference, and average drain rate
+- **Robust readings** — median of several samples, ignores zero/garbage values, falls back to `capacity` %, waits for the gauge to settle after resume (some firmware, e.g. Apple SBS, serves stale or zero values)
+- **Safe state handling** — baseline in `/run` (not world-writable `/tmp`), discarded when invalid or stale; drain rate only shown for sleeps ≥ 10 min
+- **Diagnostics** — raw battery attributes logged to the journal (`journalctl -t systemd-sleep`)
 
 ## Features
 
@@ -24,7 +27,6 @@ Battery drain monitor for suspend/resume. Tracks how much battery was consumed d
 ## Requirements
 
 - Linux with `/sys/class/power_supply/BAT*`
-- `bc` (for percentage calculations)
 - `notify-send` (for desktop notifications)
 - systemd (for sleep hooks and user services)
 - A notification daemon (mako, dunst, swaync, etc.)
@@ -35,11 +37,7 @@ Battery drain monitor for suspend/resume. Tracks how much battery was consumed d
 sudo bash setup.sh install
 ```
 
-Then edit `/usr/local/bin/batenergy.sh` and set your username:
-
-```bash
-USER="your-username"
-```
+The installer copies the script as a root-owned file and sets `USER` to the user who ran `sudo`. Re-run it after changing `batenergy.sh` in this repo. Don't symlink the hook to a file in your home directory: root runs it.
 
 ## Uninstallation
 
@@ -70,7 +68,7 @@ The script is invoked by `systemd-sleep` with two arguments:
 
 | Stage | Arguments | What happens |
 |-------|-----------|-------------|
-| Before suspend | `pre suspend` | Saves timestamp + battery energy to a temp file |
+| Before suspend | `pre suspend` | Saves timestamp + battery energy to `/run/batenergy.dat` |
 | After resume | `post suspend` | Reads saved values, calculates drain, writes message to a file |
 
 The user-level systemd `batenergy-notify.path` watches for the notification file and triggers `batenergy-notify.service` which sends the desktop notification via `notify-send` in the user's D-Bus session.
@@ -78,10 +76,9 @@ The user-level systemd `batenergy-notify.path` watches for the notification file
 ## Example Output
 
 ```
-Currently on battery.
-Duration of 0 days 0 hours 6 minutes sleeping (suspend).
-Energy difference = 44520 - 45000
-Battery energy change of -1.0 % (-480 mWh) at an average rate of -16.00 %/h (-480 mW).
+Slept 3h 0m (suspend).
+Energy: 10437 → 9919 mWh (-518 mWh, -1.9 %).
+Average rate: -172 mW (-0.65 %/h).
 ```
 
 ## Testing
@@ -92,6 +89,10 @@ sudo batenergy.sh pre suspend
 
 # Simulate post-suspend (requires the pre data to exist)
 sudo batenergy.sh post suspend
+
+# Dry run as a normal user against a fake battery
+BATENERGY_PS_DIR=/path/to/fake/power_supply BATENERGY_FILE=/tmp/x.dat \
+  BATENERGY_NOTIFY_DIR=/tmp ./batenergy.sh pre suspend
 ```
 
 ## Files

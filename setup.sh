@@ -4,8 +4,10 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTALL_DIR="/usr/local/bin"
 SYSTEMD_SLEEP_DIR="/etc/systemd/system-sleep"
+# Hooks here are shadowed by /etc but confusing; old installs linked one here.
+VENDOR_SLEEP_DIR="/usr/lib/systemd/system-sleep"
 # When run via sudo, detect the real user (not root)
-if [[ $EUID -eq 0 && -n "$SUDO_USER" ]]; then
+if [[ $EUID -eq 0 && -n "${SUDO_USER:-}" ]]; then
     REAL_USER="$SUDO_USER"
 else
     REAL_USER="$(whoami)"
@@ -35,9 +37,18 @@ install() {
     echo "Installing batenergy..."
 
     # Install the main script
-    cp "$SCRIPT_DIR/batenergy.sh" "$INSTALL_DIR/batenergy.sh"
-    chmod 755 "$INSTALL_DIR/batenergy.sh"
-    echo "  Installed: $INSTALL_DIR/batenergy.sh"
+    # Root runs this hook, so install a root-owned copy (never link to a
+    # user-writable file) with the real user filled in.
+    install -o root -g root -m 755 "$SCRIPT_DIR/batenergy.sh" "$INSTALL_DIR/batenergy.sh"
+    sed -i "s/^USER=.*/USER=\"${REAL_USER}\"/" "$INSTALL_DIR/batenergy.sh"
+    echo "  Installed: $INSTALL_DIR/batenergy.sh (USER=${REAL_USER})"
+
+    # Clean up leftovers from older installs
+    if [[ -L "$VENDOR_SLEEP_DIR/batenergy.sh" ]]; then
+        rm -f "$VENDOR_SLEEP_DIR/batenergy.sh"
+        echo "  Removed stale: $VENDOR_SLEEP_DIR/batenergy.sh"
+    fi
+    rm -f /tmp/batenergy.dat
 
     # Install systemd-sleep hook
     mkdir -p "$SYSTEMD_SLEEP_DIR"
@@ -58,12 +69,6 @@ install() {
 
     echo ""
     echo "Installation complete."
-    echo ""
-    echo "Before first use, edit $INSTALL_DIR/batenergy.sh and set:"
-    echo "  USER=\"<your-username>\""
-    echo "  USERID=$(id -u)"
-    echo ""
-    echo "Then run: sudo batenergy.sh pre suspend"
 }
 
 uninstall() {
@@ -76,6 +81,8 @@ uninstall() {
 
     rm -f "$SYSTEMD_SLEEP_DIR/batenergy.sh"
     echo "  Removed: $SYSTEMD_SLEEP_DIR/batenergy.sh"
+    [[ -L "$VENDOR_SLEEP_DIR/batenergy.sh" ]] && rm -f "$VENDOR_SLEEP_DIR/batenergy.sh"
+    rm -f /run/batenergy.dat /tmp/batenergy.dat
 
     sudo -u "${REAL_USER}" XDG_RUNTIME_DIR=/run/user/${USER_ID} systemctl --user disable --now batenergy-notify.path 2>/dev/null || true
     rm -f "$USER_SYSTEMD_DIR/batenergy-notify.path"

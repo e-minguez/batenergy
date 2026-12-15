@@ -7,9 +7,11 @@ INSTALL_DIR="/usr/local/bin"
 # /etc/systemd/system-sleep).
 SYSTEMD_SLEEP_DIR="/usr/lib/systemd/system-sleep"
 LEGACY_SLEEP_DIR="/etc/systemd/system-sleep"
-# When run via sudo, detect the real user (not root)
+# When run via sudo or pkexec, detect the real user (not root)
 if [[ $EUID -eq 0 && -n "${SUDO_USER:-}" ]]; then
     REAL_USER="$SUDO_USER"
+elif [[ $EUID -eq 0 && -n "${PKEXEC_UID:-}" ]]; then
+    REAL_USER="$(id -un "$PKEXEC_UID")"
 else
     REAL_USER="$(whoami)"
 fi

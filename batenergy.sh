@@ -168,7 +168,7 @@ post)
 	# kills leftover children of this hook. Hand the slow settle-and-report
 	# step to a transient unit so the desktop thaws immediately.
 	if [[ -z ${BATENERGY_INLINE:-} ]] && command -v systemd-run >/dev/null &&
-		systemd-run --no-block --no-ask-password --collect --quiet --unit="batenergy-report-$now" \
+		timeout 3 systemd-run --no-block --no-ask-password --collect --quiet --unit="batenergy-report-$now" \
 			"$(readlink -f "$0")" report "$sleep_type" "$prev" "$energy_prev" "$now"; then
 		echo "Report handed to batenergy-report-$now.service."
 		exit 0

@@ -3,9 +3,10 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 INSTALL_DIR="/usr/local/bin"
-SYSTEMD_SLEEP_DIR="/etc/systemd/system-sleep"
-# Hooks here are shadowed by /etc but confusing; old installs linked one here.
-VENDOR_SLEEP_DIR="/usr/lib/systemd/system-sleep"
+# systemd-sleep only scans this directory (verified on systemd 262; it does not read
+# /etc/systemd/system-sleep).
+SYSTEMD_SLEEP_DIR="/usr/lib/systemd/system-sleep"
+LEGACY_SLEEP_DIR="/etc/systemd/system-sleep"
 # When run via sudo, detect the real user (not root)
 if [[ $EUID -eq 0 && -n "${SUDO_USER:-}" ]]; then
     REAL_USER="$SUDO_USER"
@@ -44,9 +45,9 @@ install() {
     echo "  Installed: $INSTALL_DIR/batenergy.sh (USER=${REAL_USER})"
 
     # Clean up leftovers from older installs
-    if [[ -L "$VENDOR_SLEEP_DIR/batenergy.sh" ]]; then
-        rm -f "$VENDOR_SLEEP_DIR/batenergy.sh"
-        echo "  Removed stale: $VENDOR_SLEEP_DIR/batenergy.sh"
+    if [[ -L "$LEGACY_SLEEP_DIR/batenergy.sh" ]]; then
+        rm -f "$LEGACY_SLEEP_DIR/batenergy.sh"
+        echo "  Removed legacy: $LEGACY_SLEEP_DIR/batenergy.sh"
     fi
     rm -f /tmp/batenergy.dat
 
@@ -81,7 +82,7 @@ uninstall() {
 
     rm -f "$SYSTEMD_SLEEP_DIR/batenergy.sh"
     echo "  Removed: $SYSTEMD_SLEEP_DIR/batenergy.sh"
-    [[ -L "$VENDOR_SLEEP_DIR/batenergy.sh" ]] && rm -f "$VENDOR_SLEEP_DIR/batenergy.sh"
+    [[ -L "$LEGACY_SLEEP_DIR/batenergy.sh" ]] && rm -f "$LEGACY_SLEEP_DIR/batenergy.sh"
     rm -f /run/batenergy.dat /tmp/batenergy.dat
 
     sudo -u "${REAL_USER}" XDG_RUNTIME_DIR=/run/user/${USER_ID} systemctl --user disable --now batenergy-notify.path 2>/dev/null || true
@@ -109,7 +110,7 @@ status() {
 
     # Check systemd-sleep hook
     if [[ -L "$SYSTEMD_SLEEP_DIR/batenergy.sh" ]]; then
-        echo "  [OK] Sleep hook: $SYSTEMD_SLEEP_DIR/batenergy.sh"
+        echo "  [OK] Sleep hook: $SYSTEMD_SLEEP_DIR/batenergy.sh -> $(readlink "$SYSTEMD_SLEEP_DIR/batenergy.sh")"
     elif [[ -f "$SYSTEMD_SLEEP_DIR/batenergy.sh" ]]; then
         echo "  [OK] Sleep hook: $SYSTEMD_SLEEP_DIR/batenergy.sh (not symlink)"
     else

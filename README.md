@@ -51,9 +51,9 @@ If you prefer not to use the setup script:
 
 1. Copy the script to `/usr/local/bin/batenergy.sh` and make it executable.
 2. Set `USER` to your username in the script.
-3. Create a symlink in the systemd-sleep directory:
+3. Create a symlink in the systemd-sleep directory (systemd 262 only reads `/usr/lib/systemd/system-sleep`, not `/etc`):
    ```bash
-   sudo ln -sf /usr/local/bin/batenergy.sh /etc/systemd/system-sleep/batenergy.sh
+   sudo ln -sf /usr/local/bin/batenergy.sh /usr/lib/systemd/system-sleep/batenergy.sh
    ```
 4. Install and enable the user-level systemd units:
    ```bash

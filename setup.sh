@@ -39,7 +39,7 @@ install() {
     # Install the main script
     # Root runs this hook, so install a root-owned copy (never link to a
     # user-writable file) with the real user filled in.
-    install -o root -g root -m 755 "$SCRIPT_DIR/batenergy.sh" "$INSTALL_DIR/batenergy.sh"
+    command install -o root -g root -m 755 "$SCRIPT_DIR/batenergy.sh" "$INSTALL_DIR/batenergy.sh"
     sed -i "s/^USER=.*/USER=\"${REAL_USER}\"/" "$INSTALL_DIR/batenergy.sh"
     echo "  Installed: $INSTALL_DIR/batenergy.sh (USER=${REAL_USER})"
 

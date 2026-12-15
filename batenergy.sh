@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # systemd-sleep hook: report battery drain across suspend/hibernate.
 # Called by systemd-sleep as: batenergy.sh pre|post <sleep-type>
+# post spawns: batenergy.sh report <sleep-type> <start> <energy-start> <resume-time>
 
 # Overrides exist only for testing; systemd-sleep runs with a clean env.
 FILE=${BATENERGY_FILE:-/run/batenergy.dat}
@@ -162,6 +163,24 @@ post)
 	if ! [[ $prev =~ ^[0-9]+$ && $energy_prev =~ ^[0-9]+$ ]] || ((energy_prev == 0)); then
 		echo "Invalid baseline ($prev/$energy_prev); nothing to report."
 		exit 0
+	fi
+	# systemd-sleep keeps user.slice frozen until post hooks return, and
+	# kills leftover children of this hook. Hand the slow settle-and-report
+	# step to a transient unit so the desktop thaws immediately.
+	if [[ -z ${BATENERGY_INLINE:-} ]] && command -v systemd-run >/dev/null &&
+		systemd-run --no-block --no-ask-password --collect --quiet --unit="batenergy-report-$now" \
+			"$(readlink -f "$0")" report "$sleep_type" "$prev" "$energy_prev" "$now"; then
+		echo "Report handed to batenergy-report-$now.service."
+		exit 0
+	fi
+	;&
+report)
+	if [[ $state == report ]]; then
+		prev=$3 energy_prev=$4 now=$5
+		if ! [[ $prev =~ ^[0-9]+$ && $energy_prev =~ ^[0-9]+$ && $now =~ ^[0-9]+$ ]]; then
+			echo "Usage: $0 report <sleep-type> <start> <energy-start> <resume-time>" >&2
+			exit 1
+		fi
 	fi
 	if on_mains; then
 		log_raw post

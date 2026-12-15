@@ -69,7 +69,10 @@ The script is invoked by `systemd-sleep` with two arguments:
 | Stage | Arguments | What happens |
 |-------|-----------|-------------|
 | Before suspend | `pre suspend` | Saves timestamp + battery energy to `/run/batenergy.dat` |
-| After resume | `post suspend` | Reads saved values, calculates drain, writes message to a file |
+| After resume | `post suspend` | Reads saved values, records resume time, starts `batenergy-report-*.service` via `systemd-run` and returns at once |
+| Report (transient unit) | `report <type> <start> <energy> <resume>` | Waits for the gauge to settle, calculates drain, writes message to a file |
+
+systemd-sleep keeps `user.slice` frozen until post hooks return, and kills processes they leave behind, so the slow reading runs in its own transient unit. Set `BATENERGY_INLINE=1` to run it inside the hook instead.
 
 The user-level systemd `batenergy-notify.path` watches for the notification file and triggers `batenergy-notify.service` which sends the desktop notification via `notify-send` in the user's D-Bus session.
 
